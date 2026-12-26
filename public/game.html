@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Доббль Онлайн — Игра</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app">
+    <div class="game-wrap">
+      <header class="topbar">
+        <div class="room-badge">Комната <b id="roomCode">----</b></div>
+        <div class="scores" id="scores"></div>
+        <div class="topbar-actions">
+          <button id="startBtn" class="btn primary hidden">▶ Начать</button>
+          <button id="leaveBtn" class="btn ghost">Выйти</button>
+        </div>
+      </header>
+
+      <main class="table">
+        <div class="card-zone center-zone">
+          <div class="zone-label">Центральная карта</div>
+          <div id="centerCard" class="card center-card"></div>
+        </div>
+        <div class="divider"></div>
+        <div class="card-zone my-zone">
+          <div class="zone-label">Твоя карта — жми на общий символ</div>
+          <div id="myCard" class="card my-card"></div>
+        </div>
+      </main>
+
+      <div id="banner" class="banner"></div>
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>
