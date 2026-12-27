@@ -22,7 +22,7 @@ function generateDeck(n = 9) {
   return cards;
 }
 
-const FULL_DECK = generateDeck(9);
+const FULL_DECK = generateDeck(7);
 
 const rooms = new Map();
 const players = new Map();
