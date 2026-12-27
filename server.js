@@ -22,22 +22,7 @@ function generateDeck(n = 9) {
   return cards;
 }
 
-function validateDeck(deck) {
-  for (let i = 0; i < deck.length; i++) {
-    for (let j = i + 1; j < deck.length; j++) {
-      let common = 0;
-      for (const s of deck[i]) if (deck[j].includes(s)) common++;
-      if (common !== 1) {
-        console.error(`Ошибка колоды: карты ${i} и ${j} имеют ${common} общих символов`);
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
 const FULL_DECK = generateDeck(9);
-validateDeck(FULL_DECK);
 
 const rooms = new Map();
 const players = new Map();
@@ -90,7 +75,6 @@ function startGame(room) {
   room.players.forEach(p => p.score = 0);
   nextRound(room);
 }
-
 function nextRound(room) {
   room.solvedBy = null;
   const winner = room.players.find(p => p.score >= 10);
@@ -113,6 +97,7 @@ function finishGame(room) {
   broadcast(room, { type: 'game_over', scores });
   broadcastState(room);
 }
+
 function broadcast(room, msg) {
   const data = JSON.stringify(msg);
   for (const p of room.players) {
@@ -121,57 +106,6 @@ function broadcast(room, msg) {
 }
 
 function broadcastState(room) {
-  if (room.players.length < 2) return send(ws, { type: 'error', message: 'Нужно хотя бы 2 игрока' });
-      startGame(room);
-      return;
-    }
-
-    if (msg.type === 'click_symbol') {
-      const room = player.room;
-      if (!room || room.state !== 'playing' || room.solvedBy) return;
-      const correct = commonSymbol(player.currentCard, room.centerCard);
-      if (msg.symbol !== correct) return send(ws, { type: 'wrong' });
-
-      room.solvedBy = player.id;
-      player.score += 1;
-      broadcast(room, {
-        type: 'round_won',
-        winnerId: player.id,
-        winnerName: player.name,
-        symbol: correct
-      });
-      clearTimeout(room.roundTimer);
-      room.roundTimer = setTimeout(() => {
-        if (room.state === 'playing') nextRound(room);
-      }, 1200);
-      return;
-    }
-  });
-
-  ws.on('close', () => {
-    const room = player.room;
-    if (!room) return;
-    setTimeout(() => {
-      if (player.ws !== ws) return;
-      room.players = room.players.filter(p => p !== player);
-      players.delete(player.id);
-      if (room.players.length === 0) {
-        clearTimeout(room.roundTimer);
-        rooms.delete(room.code);
-      } else {
-        room.state = 'lobby';
-        room.solvedBy = null;
-        broadcast(room, { type: 'opponent_left' });
-        broadcastState(room);
-      }
-    }, 1500);
-  });
-});
-
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Сервер запущен на порту ${PORT}`);
-});
   const base = {
     type: 'state',
     code: room.code,
@@ -221,7 +155,6 @@ const server = http.createServer((req, res) => {
 });
 
 const wss = new WebSocketServer({ server });
-
 wss.on('connection', (ws) => {
   let player = { id: null, ws, name: null, room: null, score: 0, currentCard: null };
 
@@ -278,3 +211,49 @@ wss.on('connection', (ws) => {
       const room = player.room;
       if (!room) return;
       if (room.players[0]?.id !== player.id) return;
+      if (room.players.length < 2) return send(ws, { type: 'error', message: 'Нужно хотя бы 2 игрока' });
+      startGame(room);
+      return;
+    }
+
+    if (msg.type === 'click_symbol') {
+      const room = player.room;
+      if (!room || room.state !== 'playing' || room.solvedBy) return;
+      const correct = commonSymbol(player.currentCard, room.centerCard);
+      if (msg.symbol !== correct) return send(ws, { type: 'wrong' });
+
+      room.solvedBy = player.id;
+      player.score += 1;
+      broadcast(room, { type: 'round_won', winnerId: player.id, winnerName: player.name, symbol: correct });
+      clearTimeout(room.roundTimer);
+      room.roundTimer = setTimeout(() => {
+        if (room.state === 'playing') nextRound(room);
+      }, 1200);
+      return;
+    }
+  });
+
+  ws.on('close', () => {
+    const room = player.room;
+    if (!room) return;
+    setTimeout(() => {
+      if (player.ws !== ws) return;
+      room.players = room.players.filter(p => p !== player);
+      players.delete(player.id);
+      if (room.players.length === 0) {
+        clearTimeout(room.roundTimer);
+        rooms.delete(room.code);
+      } else {
+        room.state = 'lobby';
+        room.solvedBy = null;
+        broadcast(room, { type: 'opponent_left' });
+        broadcastState(room);
+      }
+    }, 1500);
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Сервер запущен на порту ${PORT}`);
+});
