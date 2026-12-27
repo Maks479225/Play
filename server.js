@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 
-function generateDeck(n = 9) {
+function generateDeck(n = 7) {
   const cards = [];
   for (let i = 0; i < n; i++) {
     const card = [0];
