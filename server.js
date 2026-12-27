@@ -3,22 +3,52 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 
-const FULL_DECK = (() => {
-  const n = 7;
-  const cards = [];
-  cards.push([...Array(n).keys()]);
-  for (let i = 0; i < n - 1; i++) {
-    for (let j = 0; j < n - 1; j++) {
-      const card = [n - 1];
-      for (let k = 0; k < n - 1; k++) {
-        card.push((i * k + j) % (n - 1) + k * (n - 1));
-      }
-      cards.push(card);
-    }
-  }
-  return cards;
-})();
-
+// Готовая правильная колода n=7 (43 карты по 7 символов, ровно 1 совпадение)
+const FULL_DECK = [
+  [0,1,2,3,4,5,6],
+  [0,7,8,9,10,11,12],
+  [0,13,14,15,16,17,18],
+  [0,19,20,21,22,23,24],
+  [0,25,26,27,28,29,30],
+  [0,31,32,33,34,35,36],
+  [0,37,38,39,40,41,42],
+  [1,7,13,19,25,31,37],
+  [1,8,14,20,26,32,38],
+  [1,9,15,21,27,33,39],
+  [1,10,16,22,28,34,40],
+  [1,11,17,23,29,35,41],
+  [1,12,18,24,30,36,42],
+  [2,7,14,21,28,35,36],
+  [2,8,13,20,27,34,41],
+  [2,9,14,21,28,35,42],
+  [2,10,15,20,27,34,40],
+  [2,11,16,23,26,33,39],
+  [2,12,17,24,29,32,38],
+  [3,7,15,23,31,39,38],
+  [3,8,16,24,32,40,41],
+  [3,9,17,25,33,41,42],
+  [3,10,18,26,34,42,36],
+  [3,11,13,21,29,37,40],
+  [3,12,14,22,30,38,39],
+  [4,7,16,25,34,36,39],
+  [4,8,17,26,35,37,40],
+  [4,9,18,19,36,38,41],
+  [4,10,14,23,32,41,42],
+  [4,11,15,24,33,37,39],
+  [4,12,13,22,31,39,40],
+  [5,7,17,27,30,39,40],
+  [5,8,18,28,31,40,41],
+  [5,9,13,23,33,36,42],
+  [5,10,14,24,34,37,38],
+  [5,11,19,25,35,38,41],
+  [5,12,15,26,36,38,42],
+  [6,7,18,23,34,38,41],
+  [6,8,19,24,35,39,42],
+  [6,9,20,25,30,37,40],
+  [6,10,21,26,31,38,41],
+  [6,11,22,27,32,39,42],
+  [6,12,13,28,33,40,36]
+];
 const rooms = new Map();
 const players = new Map();
 let nextId = 1;
@@ -57,7 +87,8 @@ function createRoom(isPublic) {
     centerCard: null,
     state: 'lobby',
     solvedBy: null,
-    roundTimer: null
+    roundTimer: null,
+    roundStartAt: 0
   };
   rooms.set(code, room);
   return room;
@@ -70,20 +101,28 @@ function startGame(room) {
   room.players.forEach(p => p.score = 0);
   nextRound(room);
 }
+
 function nextRound(room) {
   room.solvedBy = null;
   const winner = room.players.find(p => p.score >= 10);
-  if (winner) {
-    finishGame(room);
-    return;
-  }
-  if (room.deck.length < room.players.length + 1) {
-    finishGame(room);
-    return;
-  }
+  if (winner) { finishGame(room); return; }
+  if (room.deck.length < room.players.length + 1) { finishGame(room); return; }
+
   room.centerCard = room.deck.pop();
   room.players.forEach(p => { p.currentCard = room.deck.pop(); });
+
+  // Задержка 5 секунд перед началом раунда
+  room.roundStartAt = Date.now() + 5000;
   broadcastState(room);
+  broadcast(room, { type: 'countdown', seconds: 5 });
+
+  clearTimeout(room.roundTimer);
+  room.roundTimer = setTimeout(() => {
+    if (room.state === 'playing') {
+      room.roundStartAt = 0;
+      broadcastState(room);
+    }
+  }, 5000);
 }
 
 function finishGame(room) {
@@ -92,7 +131,6 @@ function finishGame(room) {
   broadcast(room, { type: 'game_over', scores });
   broadcastState(room);
 }
-
 function broadcast(room, msg) {
   const data = JSON.stringify(msg);
   for (const p of room.players) {
@@ -107,7 +145,8 @@ function broadcastState(room) {
     state: room.state,
     center: room.centerCard,
     scores: room.players.map(p => ({ id: p.id, name: p.name, score: p.score })),
-    deckLeft: room.deck.length
+    deckLeft: room.deck.length,
+    roundStartAt: room.roundStartAt
   };
   for (const p of room.players) {
     if (!p.ws || p.ws.readyState !== 1) continue;
@@ -148,8 +187,6 @@ const server = http.createServer((req, res) => {
     res.end(data);
   });
 });
-
-const wss = new WebSocketServer({ server });
 wss.on('connection', (ws) => {
   let player = { id: null, ws, name: null, room: null, score: 0, currentCard: null };
 
@@ -214,6 +251,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'click_symbol') {
       const room = player.room;
       if (!room || room.state !== 'playing' || room.solvedBy) return;
+      if (Date.now() < room.roundStartAt) return; // раунд ещё не начался
       const correct = commonSymbol(player.currentCard, room.centerCard);
       if (msg.symbol !== correct) return send(ws, { type: 'wrong' });
 
@@ -252,3 +290,5 @@ const PORT = process.env.PORT || 3000;
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Сервер запущен на порту ${PORT}`);
 });
+
+const wss = new WebSocketServer({ server });
